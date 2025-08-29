@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive Art Map – India</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <style>
+    :root {
+      --bg: #0b0c10;
+      --panel: #1a1d26;
+      --text: #f0f1f5;
+      --muted: #b5bac7;
+      --accent: #7c95ff;
+      --accent-2: #46d7b8;
+      --card: #1f2330;
+      --border: #2d3142;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --input-bg: #252936;
+    }
+    [data-theme="light"] {
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --text: #0f1222;
+      --muted: #5b6171;
+      --accent: #4b61ff;
+      --accent-2: #0fb798;
+      --card: #ffffff;
+      --border: #e6e8f0;
+      --shadow: 0 8px 24px rgba(15,18,34,.10);
+      --input-bg: #ffffff;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, Noto Sans, "Apple Color Emoji","Segoe UI Emoji";
+      color:var(--text); background:radial-gradient(1200px 800px at 20% -10%, rgba(124,149,255,.15), transparent 60%),
+             radial-gradient(1000px 600px at 110% 10%, rgba(15,183,152,.10), transparent 55%), var(--bg);
+      display:grid; grid-template-rows:auto 1fr; min-height:100vh; overflow:hidden;
+    }
+    header{
+      display:flex; align-items:center; gap:16px; padding:14px 18px; border-bottom:1px solid var(--border); backdrop-filter:saturate(1.1) blur(6px);
+      background:linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,0));
+    }
+    .brand{font-weight:700; letter-spacing:.2px; font-size:1.05rem; color:var(--text)}
+    .sub{color:var(--muted); font-size:.9rem}
+    .spacer{flex:1}
+    .btn{
+      appearance:none; border:1px solid var(--border); background:var(--panel); color:var(--text); 
+      border-radius:12px; padding:10px 14px; font-weight:600; cursor:pointer; box-shadow:var(--shadow); 
+      transition:.2s transform, .2s background, .2s border-color;
+    }
+    .btn:hover{transform:translateY(-1px); border-color:rgba(124,149,255,.4); background:var(--card)}
+    .btn:active{transform:translateY(0)}
+
+    .layout{display:grid; grid-template-columns: 380px 1fr; min-height:0}
+    @media (max-width: 1024px){ .layout{grid-template-columns: 1fr} #sidebar{order:2; height:46vh} #map{order:1; height:54vh}}
+
+    #sidebar{border-right:1px solid var(--border); background:var(--panel); height:calc(100vh - 64px); min-height:0;}
+    .panel{height:100%; display:grid; grid-template-rows:auto auto 1fr auto; min-height:0; overflow:hidden;}
+    .searchBox{padding:16px; border-bottom:1px solid var(--border)}
+    .searchBox input{
+      width:100%; padding:12px 14px; border-radius:12px; border:1px solid var(--border); 
+      background:var(--input-bg); color:var(--text); outline:none; font-family:inherit;
+    }
+    .searchBox input::placeholder{color:var(--muted)}
+    .searchBox input:focus{border-color:var(--accent)}
+
+    .filters{display:flex; gap:8px; padding:12px 16px; overflow:auto}
+    .chip{
+      padding:6px 10px; border-radius:999px; border:1px solid var(--border); 
+      background:var(--card); font-size:.82rem; cursor:pointer; white-space:nowrap;
+      color:var(--text); transition:.2s all;
+    }
+    .chip:hover{background:var(--panel); border-color:var(--accent)}
+    .chip.active{border-color:var(--accent); color:var(--accent); background:rgba(124,149,255,.1)}
+
+    .list{overflow-y:auto; overflow-x:hidden; padding:12px; display:block; gap:12px; min-height:0;}
+    .card{
+      background:var(--card); border:1px solid var(--border); border-radius:16px; 
+      box-shadow:var(--shadow); overflow:hidden; transition:.25s transform, .25s box-shadow;
+    }
+    .card:hover{transform:translateY(-2px); border-color:var(--accent)}
+    .card img{width:100%; height:160px; object-fit:cover; display:block}
+    .card .info{padding:12px 12px 14px}
+    .card h3{margin:0 0 4px 0; font-size:1rem; color:var(--text)}
+    .card p{color:var(--text); line-height:1.5}
+    .meta{font-size:.82rem; color:var(--muted); margin-bottom:10px}
+    .actions{display:flex; gap:8px}
+
+    #map{height:calc(100vh - 64px)}
+    .leaflet-container{background:var(--bg) !important}
+    
+    /* Fix leaflet popup styling for dark theme */
+    .leaflet-popup-content-wrapper {
+      background: var(--panel) !important;
+      color: var(--text) !important;
+      border: 1px solid var(--border) !important;
+    }
+    .leaflet-popup-tip {
+      background: var(--panel) !important;
+      border: 1px solid var(--border) !important;
+    }
+
+    /* Modal */
+    .modal{position:fixed; inset:0; display:none; place-items:center; background:rgba(0,0,0,.7); padding:24px; z-index:10000}
+    .modal.show{display:grid}
+    .modal-card{
+      max-width:840px; width:100%; background:var(--panel); border:1px solid var(--border); 
+      border-radius:16px; box-shadow:var(--shadow); z-index:10001;
+    }
+    .modal-card header{
+      display:flex; align-items:center; justify-content:space-between; padding:16px; 
+      border-bottom:1px solid var(--border); color:var(--text);
+    }
+    .modal-card .content{padding:16px; max-height:70vh; overflow:auto; color:var(--text)}
+    .credits{display:grid; gap:10px}
+    .credits a{color:var(--accent)}
+    .credits strong{color:var(--text)}
+
+    /* Small helpers */
+    .tag{
+      display:inline-block; font-size:.72rem; padding:4px 8px; border-radius:999px; 
+      background:rgba(124,149,255,.15); color:var(--accent); border:1px solid rgba(124,149,255,.3);
+    }
+
+    /* Popup image styling */
+    .popup-img{width:260px; height:160px; object-fit:cover; border-radius:10px; display:block; border:1px solid var(--border)}
+    .popup-wrap{
+      font: 14px/1.45 Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      color: var(--text) !important;
+    }
+    .popup-wrap h3{margin:.2rem 0 .3rem; font-size:1rem; color:var(--text) !important}
+    .popup-wrap .meta{margin:.15rem 0 .4rem; color:var(--muted) !important}
+    .popup-wrap .credit{color:var(--muted) !important; font-size:.78rem; margin-top:.25rem}
+    .popup-wrap a{color:var(--accent) !important}
+
+    .footer-note{padding:10px 16px; font-size:.85rem; color:var(--muted)}
+
+    /* Ensure all text has proper contrast */
+    div, p, span, strong, a {
+      color: inherit;
+    }
+  </style>
+</head>
+<body data-theme="dark">
+  <header>
+    <div>
+      <div class="brand">Interactive Art Map – India</div>
+      <div class="sub">Explore places that shaped Indian art – monuments, schools & museums</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="themeBtn" title="Toggle theme">🌗 Theme</button>
+    <button class="btn" id="creditsBtn" title="Image & data sources">ℹ️ Credits</button>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar">
+      <div class="panel">
+        <div class="searchBox">
+          <input id="search" placeholder="Search by place, state, style (e.g., 'Buddhist', 'Miniature')" />
+        </div>
+        <div class="filters" id="filters"></div>
+        <div class="list" id="list"></div>
+        <div class="footer-note">Tip: Click a card to fly to the marker. Popups include a short context and image credits.</div>
+      </div>
+    </aside>
+
+    <main id="map"></main>
+  </div>
+
+  <!-- Modal: Credits -->
+  <div class="modal" id="creditsModal" role="dialog" aria-modal="true" aria-labelledby="creditsTitle">
+    <div class="modal-card">
+      <header>
+        <strong id="creditsTitle">Sources & Credits</strong>
+        <button class="btn" id="closeCredits">Close</button>
+      </header>
+      <div class="content">
+        <p>All map tiles © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Images are hot‑linked from Wikimedia Commons under their stated licenses. Please follow the source links for licensing and attribution details.</p>
+        <div class="credits" id="creditsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    // ----- Data -----
+    /**
+     * Each place: { id, name, state, coords:[lat,lng], style, period, image, source, credit, blurb, tags[] }
+     * Images use Wikimedia Special:FilePath with ?width= to get optimized sizes.
+     */
+    const PLACES = [
+      {
+        id: 'ajanta',
+        name: 'Ajanta Caves – Padmapani (Cave 1)',
+        state: 'Maharashtra',
+        coords: [20.551, 75.703],
+        style: 'Buddhist mural (rock‑cut painting)',
+        period: 'c. 5th century CE',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Ajanta%20Padmapani.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Ajanta_Padmapani.jpg',
+        credit: 'Wikimedia Commons – "Ajanta Padmapani.jpg" (Public domain/CC as noted on source page).',
+        blurb: 'The Bodhisattva Padmapani mural in Cave 1 exemplifies Gupta‑era aesthetics and Buddhist devotional art.'
+      },
+      {
+        id: 'ellora',
+        name: 'Ellora – Kailasa Temple (Cave 16)',
+        state: 'Maharashtra',
+        coords: [20.026, 75.179],
+        style: 'Rock‑cut temple sculpture (Hindu, Buddhist & Jain complex)',
+        period: '8th–9th century CE',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Ellora%20Caves%2C%20India%2C%20Kailasanatha%20Temple.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Ellora_Caves,_India,_Kailasanatha_Temple.jpg',
+        credit: '© Vyacheslav Argenberg (CC BY 4.0) via Wikimedia Commons.',
+        blurb: 'A monolithic marvel carved top‑down from basalt; a high point of Indian rock‑cut architecture.'
+      },
+      {
+        id: 'khajuraho',
+        name: 'Khajuraho Group of Monuments',
+        state: 'Madhya Pradesh',
+        coords: [24.85, 79.93],
+        style: 'Temple sculpture (Chandela dynasty)',
+        period: '10th–11th century CE',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Khajurahosculpture.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Khajurahosculpture.jpg',
+        credit: 'Wikimedia Commons – "Khajurahosculpture.jpg" (Public domain per file page).',
+        blurb: 'Intricate figurative carvings known for their dynamic movement, ornament and narrative friezes.'
+      },
+      {
+        id: 'konark',
+        name: 'Konark Sun Temple – Chariot Wheel',
+        state: 'Odisha',
+        coords: [19.887, 86.095],
+        style: 'Temple architecture (Kalinga style)',
+        period: '13th century CE',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Chariot%20wheel%20of%20Konark%20temple.JPG?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Chariot_wheel_of_Konark_temple.JPG',
+        credit: 'Wikimedia Commons – "Chariot_wheel_of_Konark_temple.JPG" (CC BY‑SA as noted).',
+        blurb: `Iconic stone wheel from the Surya temple, symbolizing the sun god's colossal chariot.`
+      },
+      {
+        id: 'sanchi',
+        name: 'Sanchi – Great Stupa',
+        state: 'Madhya Pradesh',
+        coords: [23.479, 77.7399],
+        style: 'Buddhist stupa & gateways (toranas)',
+        period: '3rd century BCE onward',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/The%20Great%20Stupa%20at%20Sanchi.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:The_Great_Stupa_at_Sanchi.jpg',
+        credit: '© AmitNimade (CC BY‑SA 4.0) via Wikimedia Commons.',
+        blurb: 'Early Buddhist architecture with richly carved gateways narrating Jataka tales.'
+      },
+      {
+        id: 'hampi',
+        name: 'Hampi – Stone Chariot, Vittala Temple',
+        state: 'Karnataka',
+        coords: [15.335, 76.46],
+        style: 'Vijayanagara temple art',
+        period: '14th–16th century CE',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/The%20elegant%20stone%20chariot.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:The_elegant_stone_chariot.jpg',
+        credit: '© Harshap3001 (CC BY‑SA) via Wikimedia Commons.',
+        blurb: 'Granite "chariot" shrine famed for its sculptural detail and iconic profile.'
+      },
+      {
+        id: 'thanjavur',
+        name: 'Thanjavur – Tanjore Painting (Venugopala)',
+        state: 'Tamil Nadu',
+        coords: [10.786, 79.137],
+        style: 'Tanjore school (gilded devotional painting)',
+        period: '18th–19th century CE (flourishing)',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Venugopala%20Tanjore%20glass%20painting.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Venugopala_Tanjore_glass_painting.jpg',
+        credit: '© Subha murugan (CC BY‑SA 3.0) via Wikimedia Commons.',
+        blurb: 'South Indian style noted for rich colors, gold foil, and jeweled relief work around deities.'
+      },
+      {
+        id: 'jaipur',
+        name: 'Jaipur – Rajput Miniature (Krishna & the Gopis)',
+        state: 'Rajasthan',
+        coords: [26.912, 75.787],
+        style: 'Rajput miniature painting (Jaipur school)',
+        period: 'c. 18th century CE',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/3%20Krishna%20and%20the%20Gopis%20Take%20Shelter%20from%20the%20Rain.%20Jaipur.%201760%20Met.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:3_Krishna_and_the_Gopis_Take_Shelter_from_the_Rain._Jaipur._1760_Met.jpg',
+        credit: 'Public domain reproduction via The Met (PD‑Art) on Wikimedia Commons.',
+        blurb: 'A lyrical scene characteristic of Rajput courts, with strong color planes and stylized nature.'
+      },
+      {
+        id: 'madhubani',
+        name: 'Madhubani – Mithila Painting',
+        state: 'Bihar',
+        coords: [26.35, 86.07],
+        style: 'Folk painting (Mithila/Madhubani)',
+        period: 'Traditional; flourished 20th century onward',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Colorful%20Madhubani%20painting.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Colorful_Madhubani_painting.jpg',
+        credit: '© Sharmapooja0403542 (CC BY‑SA 4.0) via Wikimedia Commons.',
+        blurb: 'Dense patterning with natural dyes; themes of mythology, nature and community ritual.'
+      },
+      {
+        id: 'santiniketan',
+        name: 'Santiniketan – Kala Bhavana (Visva‑Bharati)',
+        state: 'West Bengal',
+        coords: [23.68, 87.68],
+        style: 'Bengal School & modern Indian art education',
+        period: '20th century',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Kala%20Bhavana%20%28cropped%29.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Kala_Bhavana_(cropped).jpg',
+        credit: 'Wikimedia Commons – "Kala_Bhavana (cropped).jpg" (license as noted).',
+        blurb: `Tagore's vision for integrated arts education; home to Nandalal Bose and the Bengal School.`
+      },
+      {
+        id: 'kochi',
+        name: 'Kochi – Kochi‑Muziris Biennale',
+        state: 'Kerala',
+        coords: [9.931, 76.267],
+        style: 'Contemporary art festival',
+        period: '2012–present',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Kochi-Muziris%20Biennale.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Kochi-Muziris_Biennale.jpg',
+        credit: '© Arun Joseph (CC BY‑SA 4.0) via Wikimedia Commons.',
+        blurb: `International contemporary art exhibition across Kochi's historic sites and waterfront.`
+      },
+      {
+        id: 'mumbai',
+        name: 'Mumbai – Jehangir Art Gallery',
+        state: 'Maharashtra',
+        coords: [18.926, 72.832],
+        style: 'Modern & contemporary gallery space',
+        period: 'Established 1952',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jehangir%20Art%20Gallery%2CFort%2CMumbai.jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:Jehangir_Art_Gallery,Fort,Mumbai.jpg',
+        credit: 'Wikimedia Commons – "Jehangir Art Gallery,Fort,Mumbai.jpg" (license as noted).',
+        blurb: `A pivotal venue in the Bombay art scene and the Progressive Artists' Group era.`
+      },
+      {
+        id: 'delhi',
+        name: 'New Delhi – National Gallery of Modern Art (NGMA)',
+        state: 'Delhi',
+        coords: [28.611, 77.219],
+        style: 'National art museum (modern & contemporary)',
+        period: 'Established 1954',
+        image: 'https://commons.wikimedia.org/wiki/Special:FilePath/National%20Gallery%20of%20modern%20art%20DELHI%20(1).jpg?width=1200',
+        source: 'https://commons.wikimedia.org/wiki/File:National_Gallery_of_modern_art_DELHI_(1).jpg',
+        credit: 'Wikimedia Commons – "National_Gallery_of_modern_art_DELHI_(1).jpg" (CC BY‑SA 3.0).',
+        blurb: 'Houses major works from the Bengal School to post‑Independence modernists and beyond.'
+      }
+    ];
+
+    // Precompute tag sets used for filter chips
+    const TAGS = [
+      { id: 'Buddhist', test: p => /Buddhist/i.test(p.style) },
+      { id: 'Temple', test: p => /Temple|architecture/i.test(p.style) },
+      { id: 'Miniature', test: p => /Miniature/i.test(p.style) },
+      { id: 'Folk', test: p => /Folk|Mithila/i.test(p.style) },
+      { id: 'Modern', test: p => /modern|gallery|museum|contemporary/i.test((p.style + ' ' + p.blurb)) },
+      { id: 'South', test: p => ['Tamil Nadu','Karnataka','Kerala'].includes(p.state) },
+      { id: 'North', test: p => ['Rajasthan','Delhi','Madhya Pradesh','Bihar','West Bengal','Odisha','Maharashtra'].includes(p.state) }
+    ];
+
+    // ----- Map init -----
+    const map = L.map('map', {
+      zoomControl: false,
+      scrollWheelZoom: true
+    }).setView([22.5, 79], 5);
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+
+    // Marker style
+    const icon = L.divIcon({
+      className: 'art-pin',
+      html: `<div style="width:16px;height:16px;border-radius:6px;background:linear-gradient(135deg,var(--accent),var(--accent-2));border:2px solid white;box-shadow:0 2px 10px rgba(0,0,0,.35)"></div>`,
+      iconSize: [16, 16],
+      iconAnchor: [8, 8]
+    });
+
+    // Create markers
+    const markers = new Map();
+    PLACES.forEach(p => {
+      const m = L.marker(p.coords, { icon }).addTo(map);
+      const popupHtml = `
+        <div class="popup-wrap">
+          <img class="popup-img" src="${p.image}" alt="${p.name}">
+          <h3>${p.name}</h3>
+          <div class="meta">${p.state} • ${p.style}${p.period ? ' • ' + p.period : ''}</div>
+          <div>${p.blurb}</div>
+          <div class="credit">Image credit: <a href="${p.source}" target="_blank" rel="noopener">source</a></div>
+        </div>`;
+      m.bindPopup(popupHtml, { minWidth: 300 });
+      markers.set(p.id, m);
+    });
+
+    // ----- Sidebar rendering -----
+    const listEl = document.getElementById('list');
+    const filtersEl = document.getElementById('filters');
+
+    function renderChips(){
+      filtersEl.innerHTML = '';
+      TAGS.forEach(tag => {
+        const btn = document.createElement('button');
+        btn.className = 'chip';
+        btn.textContent = tag.id;
+        btn.onclick = () => {
+          btn.classList.toggle('active');
+          renderList();
+        };
+        filtersEl.appendChild(btn);
+      });
+    }
+
+    function activeTagIds(){
+      return Array.from(filtersEl.querySelectorAll('.chip.active')).map(b => b.textContent);
+    }
+
+    function passTagFilters(p){
+      const active = activeTagIds();
+      if (!active.length) return true;
+      const set = new Set(active);
+      return TAGS.some(tag => set.has(tag.id) && tag.test(p));
+    }
+
+    function renderList(){
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const results = PLACES.filter(p => {
+        const hay = `${p.name} ${p.state} ${p.style} ${p.blurb}`.toLowerCase();
+        const matchesText = !q || hay.includes(q);
+        return matchesText && passTagFilters(p);
+      });
+
+      listEl.innerHTML = '';
+      results.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <img loading="lazy" src="${p.image}" alt="${p.name}">
+          <div class="info">
+            <h3>${p.name}</h3>
+            <div class="meta">${p.state} • <span class="tag">${p.style}</span></div>
+            <p style="margin:0 0 10px">${p.blurb}</p>
+            <div class="actions">
+              <button class="btn" data-go="${p.id}">View on map</button>
+              <a class="btn" href="${p.source}" target="_blank" rel="noopener">Source</a>
+            </div>
+          </div>`;
+        card.querySelector('button[data-go]')?.addEventListener('click', () => {
+          const m = markers.get(p.id);
+          if (m){ map.setView(p.coords, 7, { animate: true }); m.openPopup(); }
+        });
+        listEl.appendChild(card);
+      });
+    }
+
+    document.getElementById('search').addEventListener('input', renderList);
+
+    // ----- Theme toggle -----
+    const themeBtn = document.getElementById('themeBtn');
+    themeBtn.addEventListener('click', () => {
+      const current = document.body.getAttribute('data-theme') || 'dark';
+      document.body.setAttribute('data-theme', current === 'dark' ? 'light' : 'dark');
+    });
+
+    // ----- Credits modal -----
+    const creditsBtn = document.getElementById('creditsBtn');
+    const creditsModal = document.getElementById('creditsModal');
+    const closeCredits = document.getElementById('closeCredits');
+    const creditsList = document.getElementById('creditsList');
+
+    function renderCredits(){
+      creditsList.innerHTML = '';
+      PLACES.forEach(p => {
+        const row = document.createElement('div');
+        row.innerHTML = `<strong>${p.name}</strong><br><a href="${p.source}" target="_blank" rel="noopener">${p.source}</a><div style="color:var(--muted); font-size:.9rem">${p.credit}</div>`;
+        creditsList.appendChild(row);
+      });
+    }
+
+    creditsBtn.addEventListener('click', () => { renderCredits(); creditsModal.classList.add('show'); document.body.style.overflow='hidden'; });
+    closeCredits.addEventListener('click', () => { creditsModal.classList.remove('show'); document.body.style.overflow=''; });
+    creditsModal.addEventListener('click', (e) => { if (e.target === creditsModal) { creditsModal.classList.remove('show'); document.body.style.overflow=''; } });
+
+    // Initial render
+    renderChips();
+    renderList();
+  </script>
+</body>
+</html>
